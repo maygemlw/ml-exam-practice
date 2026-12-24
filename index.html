@@ -10338,7 +10338,7 @@ function startTimer(){ stopTimer(); if(state.mode!=='exam'||!state.pool.length) 
 function renderTimer(){ const el=$('timer'); if(!el) return; if(state.mode!=='exam'||!state.examStart){el.classList.add('hidden');return;} el.classList.remove('hidden'); const sec=state.examSubmitted?state.duration:Math.floor((Date.now()-state.examStart)/1000); $('timerText').textContent=fmtTime(sec); }
 
 function startSession(){
-  stopTimer(); const mode=state.mode, f=state.filter; let pool=[];
+  stopTimer(); const content=$('content'); if(content) content.style.minHeight=''; const mode=state.mode, f=state.filter; let pool=[];
   if(mode==='practice'||mode==='memorize') pool=filterQuestions(f);
   else if(mode==='random') pool=shuffle(filterQuestions(f));
   else if(mode==='wrong') pool=filterQuestions(f).filter(q=>wrongSet.has(q.id));
@@ -10370,10 +10370,11 @@ function revealCurrent(){
   state.answers[q.id]=null; state.revealed[q.id]=true; state.sessionAnswered++; recordStat(q,null); wrongSet.add(q.id); persist(); toast('已查看答案，并加入错题本'); render();
 }
 function toggleFav(){ const q=current(); if(!q) return; if(favSet.has(q.id)){favSet.delete(q.id);toast('已取消收藏');} else {favSet.add(q.id);toast('已收藏本题');} persist(); render(); }
-function prevQuestion(){ if(state.idx>0){state.idx--; closeSheet(); render(); scrollMain();} }
+function holdContentHeight(){ const el=$('content'); if(el) el.style.minHeight=el.offsetHeight+'px'; }
+function prevQuestion(){ if(state.idx>0){holdContentHeight(); state.idx--; closeSheet(); render();} }
 function nextQuestion(){
   if(state.result) return;
-  if(state.idx<state.pool.length-1){state.idx++; closeSheet(); render(); scrollMain(); return;}
+  if(state.idx<state.pool.length-1){holdContentHeight(); state.idx++; closeSheet(); render(); return;}
   if(state.mode==='exam'){ submitExam(); return; }
   if(state.mode==='memorize'){ startSession(); return; }
   finishPractice();
@@ -10587,7 +10588,7 @@ function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('
 function buildModeButtons(){ $('modeList').innerHTML=Object.entries(MODES).map(([id,[name,desc]])=>`<button class="mode-btn ${state.mode===id?'active':''}" data-act="mode" data-mode="${id}"><span class="mode-glyph">${{practice:'序',memorize:'背',random:'随',exam:'考',wrong:'错',fav:'藏'}[id]}</span><span class="mode-text"><b>${name}</b><small>${desc}</small></span></button>`).join(''); }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-act],[data-jump],[data-tab],[data-mode],[data-filter]'); if(!t) return;
-  if(t.dataset.jump!==undefined){ state.idx=+t.dataset.jump; if(state.result&&state.result.type==='practice')state.result=null; closeSheet(); render(); scrollMain(); return; }
+  if(t.dataset.jump!==undefined){ holdContentHeight(); state.idx=+t.dataset.jump; if(state.result&&state.result.type==='practice')state.result=null; closeSheet(); render(); return; }
   if(t.dataset.tab&&t.classList.contains('top-tab')){ const tb=t.dataset.tab; if(tb==='quiz'){state.tab='quiz';}else{state.tab='keys';state.keySub=tb;} closeSheet(); render(); return; }
   const act=t.dataset.act; if(!act) return;
   if(act==='mode'){ state.mode=t.dataset.mode; startSession(); return; }
