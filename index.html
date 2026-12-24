@@ -152,6 +152,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .fb-head{display:flex;align-items:center;gap:9px;font-weight:750;font-size:14px;margin-bottom:6px}.feedback.good .fb-head{color:#047857}.feedback.bad .fb-head{color:#b91c1c}
 .fb-icon{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800}.good .fb-icon{background:var(--success)}.bad .fb-icon{background:var(--danger)}
 .fb-ans{font-size:12.5px;font-weight:650;margin-bottom:4px;color:var(--ink)}.fb-analysis{font-size:12px;color:var(--ink-2);line-height:1.68}.fb-analysis b{color:var(--accent);margin-right:5px}
+.feedback.memorize{background:linear-gradient(135deg,#f0fdfa,#ecfeff);border-color:#99f6e4}.feedback.memorize .fb-head{color:#0f766e}.feedback.memorize .fb-icon{background:var(--accent)}
+.fb-study-tip{margin-top:9px;padding-top:9px;border-top:1px dashed #99f6e4;font-size:10.5px;color:#0f766e;font-weight:650}
 .exam-tip{margin-top:16px;padding:11px 13px;border-radius:12px;border:1px dashed #cbd5e1;background:#f8fafc;font-size:11.5px;color:var(--muted)}
 .quiz-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px;padding-top:17px;border-top:1px solid #edf1f5;flex-wrap:wrap}
 .nav-mid{font-size:10.5px;color:var(--muted);font-family:"SF Mono",Menlo,monospace}
@@ -10298,8 +10300,9 @@ const ALL = []; const DECKMAP = new Map();
 DECKS.forEach(d=>{DECKMAP.set(d.id,d); d.questions.forEach(q=>{q.deckId=d.id;q.deckTitle=d.title;q.deckShort=d.short;ALL.push(q);});});
 const QMAP = new Map(ALL.map(q=>[q.id,q]));
 const MODES = {
-  practice:['顺序练习','按题库顺序刷题，即时判题'], random:['随机练习','打乱顺序，检验掌握程度'],
-  exam:['模拟考试','连续作答，交卷后统一批改'], wrong:['错题本','自动收集答错和查看答案的题'], fav:['我的收藏','集中复习标星的重点题']
+  practice:['顺序练习','按题库顺序刷题，即时判题'], memorize:['背题模式','答案与解析自动显示，逐题背诵记忆'],
+  random:['随机练习','打乱顺序，检验掌握程度'], exam:['模拟考试','连续作答，交卷后统一批改'],
+  wrong:['错题本','自动收集答错和查看答案的题'], fav:['我的收藏','集中复习标星的重点题']
 };
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
@@ -10336,7 +10339,7 @@ function renderTimer(){ const el=$('timer'); if(!el) return; if(state.mode!=='ex
 
 function startSession(){
   stopTimer(); const mode=state.mode, f=state.filter; let pool=[];
-  if(mode==='practice') pool=filterQuestions(f);
+  if(mode==='practice'||mode==='memorize') pool=filterQuestions(f);
   else if(mode==='random') pool=shuffle(filterQuestions(f));
   else if(mode==='wrong') pool=filterQuestions(f).filter(q=>wrongSet.has(q.id));
   else if(mode==='fav') pool=filterQuestions(f).filter(q=>favSet.has(q.id));
@@ -10349,7 +10352,7 @@ function scrollMain(){ try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(e
 
 // ---------- actions ----------
 function chooseOption(key){
-  const q=current(); if(!q||state.result) return;
+  const q=current(); if(!q||state.result||state.mode==='memorize') return;
   if(state.mode==='exam'){
     if(state.examSubmitted||state.reviewMode) return;
     state.answers[q.id]=key; render(); return;
@@ -10363,7 +10366,7 @@ function chooseOption(key){
   persist(); render();
 }
 function revealCurrent(){
-  const q=current(); if(!q||state.mode==='exam'||state.revealed[q.id]) return;
+  const q=current(); if(!q||state.mode==='exam'||state.mode==='memorize'||state.revealed[q.id]) return;
   state.answers[q.id]=null; state.revealed[q.id]=true; state.sessionAnswered++; recordStat(q,null); wrongSet.add(q.id); persist(); toast('已查看答案，并加入错题本'); render();
 }
 function toggleFav(){ const q=current(); if(!q) return; if(favSet.has(q.id)){favSet.delete(q.id);toast('已取消收藏');} else {favSet.add(q.id);toast('已收藏本题');} persist(); render(); }
@@ -10372,6 +10375,7 @@ function nextQuestion(){
   if(state.result) return;
   if(state.idx<state.pool.length-1){state.idx++; closeSheet(); render(); scrollMain(); return;}
   if(state.mode==='exam'){ submitExam(); return; }
+  if(state.mode==='memorize'){ startSession(); return; }
   finishPractice();
 }
 function finishPractice(){
@@ -10419,10 +10423,12 @@ function cellStatus(q,i){
 }
 function renderSheet(){
   const body=$('sheetBody'); if(!state.pool.length){body.innerHTML='<p>暂无题目</p>';return;}
-  $('sheetSub').textContent=`${filterLabel(state.filter)} · 已答 ${answeredCount()}/${state.pool.length}`;
+  const isMemorize=state.mode==='memorize';
+  $('sheetSub').textContent=isMemorize?`${filterLabel(state.filter)} · 共 ${state.pool.length} 题`:`${filterLabel(state.filter)} · 已答 ${answeredCount()}/${state.pool.length}`;
   const groups=[];
   DECKS.forEach(d=>{ const items=state.pool.map((q,i)=>({q,i})).filter(x=>x.q.deckId===d.id); if(items.length)groups.push({deck:d,items}); });
-  body.innerHTML='<div class="sheet-legend"><span class="lg"><i style="background:#fffdf7"></i>未答</span><span class="lg"><i style="background:#fff0ae"></i>已答</span><span class="lg"><i style="background:#dff5ea;border-color:#0b7a5f"></i>正确</span><span class="lg"><i style="background:#fde7dc;border-color:#dd5728"></i>错误</span><span class="lg"><i style="background:#fff;outline:2px solid #dd5728"></i>当前</span></div>'+groups.map(g=>`<div class="sheet-group"><h4><span>${esc(g.deck.title)}</span><span>${g.items.length} 题</span></h4><div class="sheet-grid">${g.items.map(({q,i})=>{const st=cellStatus(q,i);let mini='';if(st==='correct')mini='✓';if(st==='wrong')mini='×';return `<button class="sheet-cell ${st} ${i===state.idx?'current':''}" data-jump="${i}" title="第 ${i+1} 题 · 原题 ${q.no}">${i+1}<span class="mini">${mini}</span></button>`;}).join('')}</div></div>`).join('');
+  const legend=isMemorize?'<div class="sheet-legend"><span class="lg">点击题号可跳转背诵</span><span class="lg"><i style="background:#fff;outline:2px solid #dd5728"></i>当前</span></div>':'<div class="sheet-legend"><span class="lg"><i style="background:#fffdf7"></i>未答</span><span class="lg"><i style="background:#fff0ae"></i>已答</span><span class="lg"><i style="background:#dff5ea;border-color:#0b7a5f"></i>正确</span><span class="lg"><i style="background:#fde7dc;border-color:#dd5728"></i>错误</span><span class="lg"><i style="background:#fff;outline:2px solid #dd5728"></i>当前</span></div>';
+  body.innerHTML=legend+groups.map(g=>`<div class="sheet-group"><h4><span>${esc(g.deck.title)}</span><span>${g.items.length} 题</span></h4><div class="sheet-grid">${g.items.map(({q,i})=>{const st=cellStatus(q,i);let mini='';if(st==='correct')mini='✓';if(st==='wrong')mini='×';return `<button class="sheet-cell ${st} ${i===state.idx?'current':''}" data-jump="${i}" title="第 ${i+1} 题 · 原题 ${q.no}">${i+1}<span class="mini">${mini}</span></button>`;}).join('')}</div></div>`).join('');
 }
 
 // ---------- render sidebar / toolbar ----------
@@ -10466,9 +10472,9 @@ function updateToolbar(){
 
 // ---------- question / result / empty ----------
 function optionHtml(q){
-  const isExam=state.mode==='exam', submitted=isExam&&state.examSubmitted, reviewing=isExam&&state.reviewMode;
+  const isExam=state.mode==='exam', isMemorize=state.mode==='memorize', submitted=isExam&&state.examSubmitted, reviewing=isExam&&state.reviewMode;
   const hasAns=Object.prototype.hasOwnProperty.call(state.answers,q.id), ans=hasAns?state.answers[q.id]:null;
-  const revealed=reviewing||(!isExam&&state.revealed[q.id]);
+  const revealed=isMemorize||reviewing||(!isExam&&state.revealed[q.id]);
   return q.options.map(o=>{
     let cls='opt',badge='';
     if(revealed){
@@ -10480,30 +10486,33 @@ function optionHtml(q){
   }).join('');
 }
 function feedbackHtml(q){
-  const isExam=state.mode==='exam', submitted=isExam&&state.examSubmitted, reviewing=isExam&&state.reviewMode;
+  const isExam=state.mode==='exam', isMemorize=state.mode==='memorize', submitted=isExam&&state.examSubmitted, reviewing=isExam&&state.reviewMode;
   const hasAns=Object.prototype.hasOwnProperty.call(state.answers,q.id), ans=hasAns?state.answers[q.id]:null;
-  const revealed=reviewing||(!isExam&&state.revealed[q.id]);
+  const revealed=isMemorize||reviewing||(!isExam&&state.revealed[q.id]);
+  if(isMemorize){ const ctext=q.options.find(o=>o.key===q.correct)?.text||''; return `<div class="feedback memorize"><div class="fb-head"><span class="fb-icon">背</span>正确答案已自动显示</div><div class="fb-ans">${esc(q.correct)}. ${esc(ctext)}</div><div class="fb-analysis"><b>解析</b>${esc(q.analysis)}</div><div class="fb-study-tip">背题模式只用于记忆，不记录作答、正确率和错题本</div></div>`; }
   if(!revealed){ if(isExam&&!submitted) return `<div class="exam-tip">已选答案可在交卷前修改；完成后点击“交卷”统一批改。快捷键：A–D 选择，← → 切题。</div>`; return ''; }
   const ok=hasAns&&ans===q.correct; const title=!hasAns?'未作答':(ok?'回答正确':'回答错误');
   const ctext=q.options.find(o=>o.key===q.correct)?.text||'';
   return `<div class="feedback ${ok?'good':'bad'}"><div class="fb-head"><span class="fb-icon">${ok?'✓':(hasAns?'×':'!')}</span>${title}</div><div class="fb-ans">正确答案：${esc(q.correct)}. ${esc(ctext)}${hasAns?`　你的选择：${esc(ans)}`:''}</div><div class="fb-analysis"><b>解析</b>${esc(q.analysis)}</div></div>`;
 }
 function renderQuestion(){
-  const q=current(), isExam=state.mode==='exam', reviewing=isExam&&state.examSubmitted&&state.reviewMode;
+  const q=current(), isExam=state.mode==='exam', isMemorize=state.mode==='memorize', reviewing=isExam&&state.examSubmitted&&state.reviewMode;
   if(!q){ renderEmpty(); return; }
   const hasAns=Object.prototype.hasOwnProperty.call(state.answers,q.id), ans=hasAns?state.answers[q.id]:null;
-  const revealed=reviewing||(!isExam&&state.revealed[q.id]);
+  const revealed=isMemorize||reviewing||(!isExam&&state.revealed[q.id]);
   const isLast=state.idx===state.pool.length-1;
   const fav=favSet.has(q.id);
   const left=state.idx>0;
   let rightBtn;
   if(reviewing) rightBtn=isLast?`<button class="btn primary" data-act="back-result">返回成绩单</button>`:`<button class="btn primary" data-act="next">下一题 →</button>`;
+  else if(isMemorize) rightBtn=isLast?`<button class="btn primary" data-act="reset">回到第1题 ↻</button>`:`<button class="btn primary" data-act="next">下一题 →</button>`;
   else if(isExam) rightBtn=isLast?`<button class="btn yellow" data-act="submit">完成并交卷</button>`:(`<button class="btn primary" data-act="next">下一题 →</button>`);
   else rightBtn=isLast?`<button class="btn primary" data-act="next">完成本轮</button>`:`<button class="btn primary" data-act="next">下一题 →</button>`;
   const revealBtn=(!isExam&&!revealed)?`<button class="btn ghost" data-act="reveal">不会，查看答案</button>`:'';
-  const mid=isExam?(state.examSubmitted?`本轮得分 ${state.result?.score??''} 分`:`已答 ${answeredCount()} / ${state.pool.length}`):`本轮答对 ${state.sessionCorrect} / ${state.sessionAnswered}`;
+  const mid=isMemorize?'答案自动显示 · 不记入统计':isExam?(state.examSubmitted?`本轮得分 ${state.result?.score??''} 分`:`已答 ${answeredCount()} / ${state.pool.length}`):`本轮答对 ${state.sessionCorrect} / ${state.sessionAnswered}`;
+  const memorizeChip=isMemorize?'<span class="chip green">背题模式 · 答案已显示</span>':'';
   $('content').innerHTML=`<article class="quiz-card"><div class="q-watermark">${pad(q.no)}</div>
-    <div class="q-top"><div class="chips"><span class="chip orange">${esc(q.deckTitle)}</span><span class="chip">${esc(q.type)} · ${q.score}分</span><span class="chip">原题序号 ${pad(q.no)}</span></div><button class="fav-btn ${fav?'on':''}" data-act="fav">${fav?'★ 已收藏':'☆ 收藏'}</button></div>
+    <div class="q-top"><div class="chips">${memorizeChip}<span class="chip orange">${esc(q.deckTitle)}</span><span class="chip">${esc(q.type)} · ${q.score}分</span><span class="chip">原题序号 ${pad(q.no)}</span></div><button class="fav-btn ${fav?'on':''}" data-act="fav">${fav?'★ 已收藏':'☆ 收藏'}</button></div>
     <h2 class="q-text">${esc(q.question)}</h2>
     <div class="options">${optionHtml(q)}</div>
     ${feedbackHtml(q)}
@@ -10575,7 +10584,7 @@ let toastTimer=null;
 function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),1900); }
 
 // ---------- init & events ----------
-function buildModeButtons(){ $('modeList').innerHTML=Object.entries(MODES).map(([id,[name,desc]])=>`<button class="mode-btn ${state.mode===id?'active':''}" data-act="mode" data-mode="${id}"><span class="mode-glyph">${{practice:'序',random:'随',exam:'考',wrong:'错',fav:'藏'}[id]}</span><span class="mode-text"><b>${name}</b><small>${desc}</small></span></button>`).join(''); }
+function buildModeButtons(){ $('modeList').innerHTML=Object.entries(MODES).map(([id,[name,desc]])=>`<button class="mode-btn ${state.mode===id?'active':''}" data-act="mode" data-mode="${id}"><span class="mode-glyph">${{practice:'序',memorize:'背',random:'随',exam:'考',wrong:'错',fav:'藏'}[id]}</span><span class="mode-text"><b>${name}</b><small>${desc}</small></span></button>`).join(''); }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-act],[data-jump],[data-tab],[data-mode],[data-filter]'); if(!t) return;
   if(t.dataset.jump!==undefined){ state.idx=+t.dataset.jump; if(state.result&&state.result.type==='practice')state.result=null; closeSheet(); render(); scrollMain(); return; }
@@ -10626,7 +10635,7 @@ document.addEventListener('keydown',e=>{
   if(idx>=0&&q&&q.options[idx]){ e.preventDefault(); chooseOption(q.options[idx].key); return; }
   if(e.key==='ArrowLeft'){ prevQuestion(); return; }
   if(e.key==='ArrowRight'){ if(state.reviewMode&&state.idx===state.pool.length-1){state.reviewMode=false;render();} else nextQuestion(); return; }
-  if((e.key==='Enter'||e.key===' ')&&q){ if(state.mode!=='exam'&&state.revealed[q.id]){ e.preventDefault(); nextQuestion(); } }
+  if((e.key==='Enter'||e.key===' ')&&q){ if(state.mode==='memorize'||(state.mode!=='exam'&&state.revealed[q.id])){ e.preventDefault(); nextQuestion(); } }
   if(k==='f'&&q){ toggleFav(); }
 });
 window.addEventListener('beforeunload',()=>{ stopTimer(); persist(); });
